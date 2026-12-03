@@ -72,3 +72,7 @@ end $$;
 revoke all on function public.guest_books() from public, anon;
 grant execute on function public.guest_books() to authenticated;
 
+
+-- The guest-admin function works with the service role. Newer Supabase projects do not grant it table rights automatically.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.books, public.book_guests to service_role;
