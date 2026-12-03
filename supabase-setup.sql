@@ -76,3 +76,69 @@ grant execute on function public.guest_books() to authenticated;
 -- The guest-admin function works with the service role. Newer Supabase projects do not grant it table rights automatically.
 grant usage on schema public to service_role;
 grant select, insert, update, delete on public.books, public.book_guests to service_role;
+
+-- Auditor queries: a guest raises a question on a record, admins reply and mark it resolved.
+-- Queries live in their own table, so a guest can write here but still never touch the books.
+create table if not exists public.book_queries (
+  id          uuid primary key default gen_random_uuid(),
+  owner       uuid not null references auth.users(id) on delete cascade,
+  guest       uuid not null references auth.users(id) on delete cascade,
+  thread      uuid references public.book_queries(id) on delete cascade,
+  author      uuid not null default auth.uid(),
+  author_name text,
+  guest_email text,
+  by_owner    boolean not null default false,
+  rec_type    text, rec_id text, rec_label text,
+  body        text not null check (char_length(body) between 1 and 2000),
+  status      text not null default 'open' check (status in ('open','resolved')),
+  resolved_at timestamptz, resolved_by text,
+  created_at  timestamptz not null default now());
+create index if not exists book_queries_owner on public.book_queries(owner, created_at);
+alter table public.book_queries enable row level security;
+create or replace function public.book_queries_fill() returns trigger language plpgsql security definer set search_path = public as $$
+declare r public.book_queries%rowtype; g public.book_guests%rowtype;
+begin
+  new.author := auth.uid(); new.created_at := now(); new.status := 'open'; new.resolved_at := null; new.resolved_by := null;
+  if new.thread is not null then
+    select * into r from public.book_queries q where q.id = new.thread and q.thread is null;
+    if not found then raise exception 'Query not found'; end if;
+    new.owner := r.owner; new.guest := r.guest; new.guest_email := r.guest_email;
+    new.rec_type := r.rec_type; new.rec_id := r.rec_id; new.rec_label := r.rec_label;
+  end if;
+  if auth.uid() = new.owner then
+    if new.thread is null then raise exception 'Only a guest can start a query'; end if;
+    new.by_owner := true; new.author_name := left(coalesce(new.author_name, 'Owner'), 80);
+  else
+    select * into g from public.book_guests bg where bg.owner = new.owner and bg.guest = auth.uid() and bg.expires_at > now() limit 1;
+    if not found then raise exception 'Guest access has ended'; end if;
+    if new.thread is not null and r.guest <> auth.uid() then raise exception 'Not your query'; end if;
+    new.guest := auth.uid(); new.by_owner := false;
+    new.author_name := left(coalesce(nullif(g.name, ''), g.email, 'Guest'), 80);
+    if new.thread is null then new.guest_email := g.email; end if;
+  end if;
+  return new;
+end $$;
+create or replace function public.book_queries_reopen() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.thread is not null and not new.by_owner then
+    update public.book_queries set status = 'open', resolved_at = null, resolved_by = null where id = new.thread and status = 'resolved';
+  end if;
+  return null;
+end $$;
+drop trigger if exists book_queries_fill on public.book_queries;
+create trigger book_queries_fill before insert on public.book_queries for each row execute function public.book_queries_fill();
+drop trigger if exists book_queries_reopen on public.book_queries;
+create trigger book_queries_reopen after insert on public.book_queries for each row execute function public.book_queries_reopen();
+revoke all on function public.book_queries_fill(), public.book_queries_reopen() from public, anon, authenticated;
+drop policy if exists "read queries" on public.book_queries;
+drop policy if exists "add queries" on public.book_queries;
+drop policy if exists "owner resolves queries" on public.book_queries;
+drop policy if exists "owner clears queries" on public.book_queries;
+create policy "read queries" on public.book_queries for select using (owner = auth.uid() or (guest = auth.uid() and exists (select 1 from public.book_guests g where g.owner = book_queries.owner and g.guest = auth.uid() and g.expires_at > now())));
+create policy "add queries" on public.book_queries for insert with check (author = auth.uid() and (owner = auth.uid() or exists (select 1 from public.book_guests g where g.owner = book_queries.owner and g.guest = auth.uid() and g.expires_at > now())));
+create policy "owner resolves queries" on public.book_queries for update using (owner = auth.uid()) with check (owner = auth.uid());
+create policy "owner clears queries" on public.book_queries for delete using (owner = auth.uid());
+revoke all on public.book_queries from anon, authenticated;
+grant select, insert, delete on public.book_queries to authenticated;
+grant update (status, resolved_at, resolved_by) on public.book_queries to authenticated;
+grant select, insert, update, delete on public.book_queries to service_role;
