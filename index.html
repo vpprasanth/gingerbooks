@@ -1642,8 +1642,8 @@ async function rcSave(){const a=document.getElementById('rc1').value,b=document.
  try{const r=await fetch(SY.cfg.url.replace(/\/$/,'')+'/auth/v1/user',{method:'PUT',headers:{apikey:SY.cfg.key,Authorization:'Bearer '+RC.tok,'Content-Type':'application/json'},body:JSON.stringify({password:a})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.msg||j.error_description||j.message||('Cloud error '+r.status));RC.done=true;RC.err=''}
  catch(e){RC.err=e.message}render()}
 async function lkForgot(){const email=document.getElementById('lkCe').value.trim();if(!syncOn()){LK.err='Cloud sync is not on for this device.';return render()}
- if(email.toLowerCase()!==String(SY.sess.email||'').toLowerCase()){LK.err='Use the cloud sync email of this device: '+(SY.sess.email||'')+'.';return render()}
- try{const j=await syAuth('token?grant_type=password',{email,password:document.getElementById('lkCp').value});if(!j.user||(SY.sess.uid&&j.user.id!==SY.sess.uid))throw new Error('This is not the cloud account used on this device.');LK.pick=true;LK.err='';render()}
+ try{const j=await syAuth('token?grant_type=password',{email,password:document.getElementById('lkCp').value});const same=j.user&&(SY.sess.uid?j.user.id===SY.sess.uid:email.toLowerCase()===String(SY.sess.email||'').toLowerCase());if(!same)throw new Error('This is not the cloud account used on this laptop.');
+  if(j.user.email&&j.user.email!==SY.sess.email){SY.sess.email=j.user.email;sySave()}LK.pick=true;LK.err='';render()}
  catch(e){LK.err=/Invalid/i.test(e.message)?'Cloud email or password is wrong.':e.message;render()}}
 function lkRescue(id){const u=lkUsers().find(x=>x.id===id&&x.role==='Admin'&&x.active!==false);if(!u||!LK.pick)return;LK.pick=false;LK.forgot=false;LK.cur=u;LK.chg=true;LK.err='';
  audit('User',u.user,'Password reset with the cloud account',[],'Forgot password (cloud email '+(SY.sess&&SY.sess.email||'')+')');persist();render()}
