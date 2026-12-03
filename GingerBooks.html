@@ -1618,7 +1618,7 @@ function lockHTML(){const logo=S.settings.logo?`<img src="${S.settings.logo}" al
  <label style="display:flex;gap:8px;align-items:center;margin:10px 0;color:var(--txt);font-size:14px"><input type="checkbox" id="lkR" checked> Remember this device (don't ask again until I log out)</label>
  <div class="dn" style="font-size:13px;margin-bottom:6px">${esc(LK.err)}</div><button class="btn" style="width:100%" onclick="lkLogin()">Log in</button>
  ${bio&&bioOK()&&lkUsers().some(u=>u.id===bio.uid&&u.active!==false)?`<button class="btn o" style="width:100%;margin-top:6px" onclick="lkBio()">Unlock with fingerprint / face</button>`:''}
- <div style="text-align:center;margin-top:10px;font-size:13px"><a href="#" onclick="GM.screen=true;GM.err='';render();return false">Guest / auditor sign-in</a><br>${syncOn()?`<a href="#" onclick="LK.forgot=true;LK.err='';render();return false">Forgot password?</a>`:'Forgot your password? Ask an administrator to reset it.'}</div></div>`}
+ <div style="text-align:center;margin-top:10px;font-size:13px"><a href="#" onclick="GM.screen=true;GM.err='';render();return false">Guest / auditor sign-in</a><br>${syncOn()?`<a href="#" onclick="LK.forgot=true;LK.err='';render();syWho();return false">Forgot password?</a>`:'Forgot your password? Ask an administrator to reset it.'}</div></div>`}
 async function lkLogin(){const n=document.getElementById('lkU').value.trim().toLowerCase(),p=document.getElementById('lkP').value;const u=lkUsers().find(x=>x.user.toLowerCase()===n&&x.active!==false);
  if(!u||(await lkHash(p,u.salt))!==u.hash){LK.err='User name or password is wrong.';render();return}u.lastLogin=Date.now();await lkTrust(u,document.getElementById('lkR').checked);persist();render()}
 async function lkChange(){const a=document.getElementById('lkC1').value,b=document.getElementById('lkC2').value;if(a.length<6){LK.err='Use at least 6 characters.';return render()}if(a!==b){LK.err='The two passwords do not match.';return render()}
@@ -1641,6 +1641,9 @@ function rcHTML(){const top=`<div style="max-width:380px;margin:8vh auto" class=
 async function rcSave(){const a=document.getElementById('rc1').value,b=document.getElementById('rc2').value;if(a.length<8){RC.err='Use at least 8 characters.';return render()}if(a!==b){RC.err='The two passwords do not match.';return render()}
  try{const r=await fetch(SY.cfg.url.replace(/\/$/,'')+'/auth/v1/user',{method:'PUT',headers:{apikey:SY.cfg.key,Authorization:'Bearer '+RC.tok,'Content-Type':'application/json'},body:JSON.stringify({password:a})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.msg||j.error_description||j.message||('Cloud error '+r.status));RC.done=true;RC.err=''}
  catch(e){RC.err=e.message}render()}
+/* Ask the cloud for this laptop's current account email, so a changed cloud email shows without signing in again. */
+async function syWho(){if(!syncOn())return;try{const r=await fetch(SY.cfg.url.replace(/\/$/,'')+'/auth/v1/user',{headers:{apikey:SY.cfg.key,Authorization:'Bearer '+await syToken()}});if(!r.ok)return;const u=await r.json();
+ if(u&&u.email&&u.email!==SY.sess.email){SY.sess.email=u.email;sySave();if(LK.locked||PAGE==='settings')render()}}catch(e){}}
 async function lkForgot(){const email=document.getElementById('lkCe').value.trim();if(!syncOn()){LK.err='Cloud sync is not on for this device.';return render()}
  try{const j=await syAuth('token?grant_type=password',{email,password:document.getElementById('lkCp').value});const same=j.user&&(SY.sess.uid?j.user.id===SY.sess.uid:email.toLowerCase()===String(SY.sess.email||'').toLowerCase());if(!same)throw new Error('This is not the cloud account used on this laptop.');
   if(j.user.email&&j.user.email!==SY.sess.email){SY.sess.email=j.user.email;sySave()}LK.pick=true;LK.err='';render()}
@@ -1745,7 +1748,7 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostnam
  try{DH=await idbGet('dh')||null;if(DH&&(await DH.queryPermission({mode:'readwrite'}))!=='granted')AUTO_NEEDS=true}catch(e){DH=null}
  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
  if(!S.settings.name&&!S.items.length)PAGE='settings';try{await lkCheck()}catch(e){LK.locked=false}render();
- setInterval(()=>{if(PAGE==='dash'&&!D)render()},60000);if(syncOn()){syState(syDirty()?'dirty':'ok');syncPull(true);setTimeout(attFlush,5000)}
+ setInterval(()=>{if(PAGE==='dash'&&!D)render()},60000);if(syncOn()){syState(syDirty()?'dirty':'ok');syncPull(true);setTimeout(syWho,3000);setTimeout(attFlush,5000)}
  window.addEventListener('storage',()=>{});})();
 /* compact tables: keep dates, document numbers and button groups on one line */
 function compactTables(){const m=document.getElementById('main');if(!m)return;for(const td of m.querySelectorAll('table:not(.lines) td')){if(td.classList.contains('nw')||td.classList.contains('wrap'))continue;const t=td.textContent.trim();
