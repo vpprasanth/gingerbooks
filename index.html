@@ -1551,7 +1551,12 @@ function guestHTML(){const logo=S.settings.logo?`<img src="${S.settings.logo}" a
  return `<div style="max-width:400px;margin:8vh auto" class="card">${logo}<h1 style="text-align:center;margin-bottom:4px">🫚 GingerBooks</h1><div class="mut" style="text-align:center;margin-bottom:14px">Guest / auditor sign-in (view only)</div>
  <label>Email</label><input id="gE" type="email" autocomplete="username"><label style="margin-top:8px">Password</label><input id="gP" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')guestSignIn()">
  <div class="dn" style="font-size:13px;margin:6px 0">${esc(GM.err)}</div><button class="btn" style="width:100%" onclick="guestSignIn()">Sign in as guest</button>
- <button class="btn o s" style="width:100%;margin-top:6px" onclick="GM.screen=false;GM.err='';history.replaceState(null,'',location.pathname);lkCheck().then(render)">Back</button></div>`}
+ ${guestBack()}</div>`}
+/* The guest page's way back to the app. A browser that holds no books (an auditor's) gets an explanation, not a bare Back into an empty app. */
+function guestHasBooks(){return !!(S.settings.name||S.items.length||S.sales.length||syncOn())}
+function guestBack(){const go=`GM.screen=false;GM.err='';history.replaceState(null,'',location.pathname);lkCheck().then(render)`;
+ if(guestHasBooks())return `<button class="btn o s" style="width:100%;margin-top:6px" onclick="${go}">Back</button>`;
+ return `<div class="mut" style="font-size:12.5px;line-height:1.45;margin-top:12px;border-top:1px solid var(--line,#ddd);padding-top:10px">This browser holds no books, so there is nothing to show outside guest sign-in. <b>Owner or staff?</b> Your books are on your own laptop. To see them on this website, <a href="#" onclick="${go};return false">open the app here</a> and sign in to cloud sync with the books' main email.</div>`}
 async function guestSignIn(){try{const j=await syAuth('token?grant_type=password',{email:document.getElementById('gE').value.trim(),password:document.getElementById('gP').value});
  localStorage.setItem(GKEY,JSON.stringify({access:j.access_token,refresh:j.refresh_token,exp:Date.now()+(j.expires_in-60)*1000,email:j.user&&j.user.email,uid:j.user&&j.user.id}));await guestLoad()}catch(e){GM.err=e.message.includes('Invalid')?'Email or password is wrong.':e.message;render()}}
 async function guestLoad(){try{const tok=await gToken();const r=await fetch(SY.cfg.url.replace(/\/$/,'')+'/rest/v1/rpc/guest_books',{method:'POST',headers:{apikey:SY.cfg.key,Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:'{}'});
