@@ -25,3 +25,6 @@ Entries are stored in the browser's IndexedDB on the device in use; the HTML fil
 Settings & backup → Cloud sync. Signing in with the same email and password on the laptop file and on the website gives every device the same books. Sync runs through a Supabase project: one `books` row per user, row-level security, version-checked updates (see `supabase-setup.sql`). The app contains only the project URL and the public anon key; public sign-ups are off, so accounts are created by the project owner. Entries save locally first and upload when online.
 
 `index.html` is a copy of `GingerBooks.html`, so GitHub Pages can serve the app if it is enabled.
+
+## Releasing a new version
+Laptop copies (opened as a file) check `version.json` on GitHub Pages when online and show a "new version" box if its `build` is newer than `APP_BUILD` in `GingerBooks.html`. With every release, raise both to the same value (for example `2026-12-11.2`), copy `GingerBooks.html` to `index.html`, and rebuild `download/GingerCan.zip` with the new `GingerBooks.html` and `Guide/Owner-Guide.html`, otherwise the box keeps asking for an update the zip does not contain.
